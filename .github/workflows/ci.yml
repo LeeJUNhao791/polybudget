@@ -1,0 +1,60 @@
+name: PolyBudget CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.11", "3.12"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Run stdlib unit test suite
+        run: python -B -m unittest discover -s tests -v
+
+      - name: Syntax-check optional MCP adapter without bytecode writes
+        run: python -B -c "import pathlib; compile(pathlib.Path('server.py').read_text('utf-8'), 'server.py', 'exec')"
+
+      - name: Generate and verify synthetic GLB examples and demo SVG
+        run: python -B examples/generate_examples.py
+
+      - name: Audit clean-chair.glb (PASS, Grade A) and verify deterministic --out bundle
+        run: python -B -m polybudget check examples/clean-chair.glb --preset mobile-web --out ci-clean-report
+
+      - name: Verify vram-bomb-chair.glb fails (exit 1) and E_OUTPUT_EXISTS refuses overwrite (exit 2)
+        shell: python
+        run: |
+          import json
+          import subprocess
+          import sys
+
+          fail_proc = subprocess.run(
+              [sys.executable, "-B", "-m", "polybudget", "check", "examples/vram-bomb-chair.glb", "--out", "ci-bomb-report"],
+              capture_output=True,
+              text=True,
+          )
+          assert fail_proc.returncode == 1, fail_proc
+          bomb_report = json.loads(fail_proc.stdout)
+          assert bomb_report["grade"] == "F", bomb_report
+
+          dup_proc = subprocess.run(
+              [sys.executable, "-B", "-m", "polybudget", "check", "examples/clean-chair.glb", "--out", "ci-clean-report"],
+              capture_output=True,
+              text=True,
+          )
+          assert dup_proc.returncode == 2 and not dup_proc.stdout, dup_proc
+          err = json.loads(dup_proc.stderr)
+          assert err["error"]["code"] == "E_OUTPUT_EXISTS", err

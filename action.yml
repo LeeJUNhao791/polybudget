@@ -1,0 +1,133 @@
+name: "PolyBudget"
+description: "Lighthouse for .glb/.gltf 3D assets in CI: catch draw-call explosions, decoded texture VRAM bombs, and missing KTX2/Draco compression with zero GPU."
+branding:
+  icon: "box"
+  color: "green"
+
+inputs:
+  target_asset:
+    description: "Path to the .glb or .gltf asset file."
+    required: true
+  preset:
+    description: "Built-in device preset (mobile-web, android-xr, ecommerce-viewer, strict-60fps)."
+    required: false
+    default: "mobile-web"
+  budget:
+    description: "Optional path to custom budget override JSON file."
+    required: false
+    default: ""
+  fail_on_warning:
+    description: "Treat warning-severity findings (such as missing KTX2/Draco) as failures."
+    required: false
+    default: "false"
+  out_dir:
+    description: "Optional NEW directory path to write report.json, report.md, report.html, and budget-card.svg."
+    required: false
+    default: ""
+  svg_path:
+    description: "Optional NEW file path to write standalone budget-card.svg."
+    required: false
+    default: ""
+  python_version:
+    description: "Python version for setup-python."
+    required: false
+    default: "3.11"
+
+outputs:
+  exit_code:
+    description: "PolyBudget process exit code (0=pass, 1=budget exceeded, 2=input error)."
+    value: ${{ steps.run_polybudget.outputs.exit_code }}
+  status:
+    description: "Audit status ('pass', 'fail', or 'error')."
+    value: ${{ steps.run_polybudget.outputs.status }}
+  score:
+    description: "Lighthouse-style score (0..100)."
+    value: ${{ steps.run_polybudget.outputs.score }}
+  grade:
+    description: "Lighthouse-style grade (A..F)."
+    value: ${{ steps.run_polybudget.outputs.grade }}
+  asset_sha256:
+    description: "Deterministic SHA-256 fingerprint of the audited asset."
+    value: ${{ steps.run_polybudget.outputs.asset_sha256 }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python_version }}
+
+    - name: Run PolyBudget
+      id: run_polybudget
+      shell: python
+      env:
+        PB_ACTION_PATH: ${{ github.action_path }}
+        PB_TARGET_ASSET: ${{ inputs.target_asset }}
+        PB_PRESET: ${{ inputs.preset }}
+        PB_BUDGET: ${{ inputs.budget }}
+        PB_FAIL_ON_WARNING: ${{ inputs.fail_on_warning }}
+        PB_OUT_DIR: ${{ inputs.out_dir }}
+        PB_SVG_PATH: ${{ inputs.svg_path }}
+      run: |
+        import json
+        import os
+        import subprocess
+        import sys
+
+        cmd = [
+            sys.executable,
+            "-B",
+            "-m",
+            "polybudget",
+            "check",
+            "--preset",
+            os.environ["PB_PRESET"],
+            "--format",
+            "json",
+        ]
+        if os.environ["PB_BUDGET"]:
+            cmd.extend(["--budget", os.environ["PB_BUDGET"]])
+        if os.environ["PB_FAIL_ON_WARNING"].lower() == "true":
+            cmd.append("--fail-on-warning")
+        if os.environ["PB_OUT_DIR"]:
+            cmd.extend(["--out", os.environ["PB_OUT_DIR"]])
+        if os.environ["PB_SVG_PATH"]:
+            cmd.extend(["--svg", os.environ["PB_SVG_PATH"]])
+        cmd.extend(["--", os.environ["PB_TARGET_ASSET"]])
+
+        env = dict(os.environ)
+        pp = env.get("PYTHONPATH", "")
+        action_path = os.environ["PB_ACTION_PATH"]
+        env["PYTHONPATH"] = f"{action_path}{os.pathsep}{pp}" if pp else action_path
+
+        proc = subprocess.run(cmd, env=env, capture_output=True, text=True)
+        if proc.stdout:
+            print(proc.stdout)
+        if proc.stderr:
+            print(proc.stderr, file=sys.stderr)
+
+        status = "error"
+        score = ""
+        grade = ""
+        asset_sha = ""
+        if proc.returncode in (0, 1) and proc.stdout:
+            try:
+                report = json.loads(proc.stdout)
+                status = str(report.get("status", "error"))
+                score = str(report.get("score", ""))
+                grade = str(report.get("grade", ""))
+                asset_sha = str(report.get("asset_sha256", ""))
+            except ValueError:
+                pass
+
+        gh_out = os.environ.get("GITHUB_OUTPUT")
+        if gh_out:
+            with open(gh_out, "a", encoding="utf-8") as fh:
+                fh.write(f"exit_code={proc.returncode}\n")
+                fh.write(f"status={status}\n")
+                fh.write(f"score={score}\n")
+                fh.write(f"grade={grade}\n")
+                fh.write(f"asset_sha256={asset_sha}\n")
+
+        sys.exit(proc.returncode)
