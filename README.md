@@ -8,6 +8,8 @@
 
 **Lighthouse for `.glb` 3D assets in CI**: catch draw-call explosions, 300 MB+ decoded texture VRAM bombs, and missing KTX2/Draco compression with **zero GPU** and **zero third-party dependencies**.
 
+![PolyBudget 15-second terminal demo auditing clean-chair.glb vs vram-bomb-chair.glb](docs/assets/polybudget-demo.gif)
+
 ![PolyBudget PASS vs FAIL audit comparison for clean-chair.glb and vram-bomb-chair.glb](docs/assets/polybudget-demo.svg)
 
 *Synthetic illustrative examples: `examples/clean-chair.glb` scores **100/100 (Grade A, exit `0`)** with KTX2 BasisU and Draco compression, while `examples/vram-bomb-chair.glb` is only **0.11 MiB on disk** yet explodes to **341.33 MiB decoded GPU VRAM** across **48 draw calls**, scoring **40/100 (Grade F, exit `1`)** with quantified savings prescriptions.*

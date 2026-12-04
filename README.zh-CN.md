@@ -8,6 +8,8 @@
 
 **CI 流水线里的 `.glb` 3D 资产 Lighthouse**：**零 GPU、零第三方依赖**，静态拦截 Draw Call 爆炸、300 MB+ 解码纹理显存炸弹，以及缺失 KTX2 / Draco 压缩的问题资产。
 
+![PolyBudget 15 秒终端实机演示（clean-chair.glb 与 vram-bomb-chair.glb 审计对比）](docs/assets/polybudget-demo.gif)
+
 ![PolyBudget 离线 PASS 与 FAIL 对比示意图（clean-chair.glb 与 vram-bomb-chair.glb）](docs/assets/polybudget-demo.svg)
 
 *合成示例：`examples/clean-chair.glb` 启用 KTX2 BasisU 与 Draco 压缩，获得 **100/100（A 级，退出码 `0`）**；而 `examples/vram-bomb-chair.glb` 磁盘体积仅 **0.11 MiB**，却在 GPU 中解码膨胀为 **341.33 MiB 显存**并产生 **48 次 Draw Call**，被判定为 **40/100（F 级，退出码 `1`）**并给出量化瘦身处方。*
