@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -24,6 +25,103 @@ from polybudget.glb_parser import parse_asset  # noqa: E402
 
 
 class GlbAndGltfParserTests(unittest.TestCase):
+    @staticmethod
+    def _glb_with_nodes(nodes: list[dict], scenes: list[dict] | None = None) -> bytes:
+        original = build_synthetic_glb(triangle_count=1)
+        json_size = struct.unpack_from("<I", original, 12)[0]
+        model = json.loads(original[20 : 20 + json_size])
+        model["nodes"] = nodes
+        model["scenes"] = scenes if scenes is not None else [{"nodes": [0]}]
+        model["scene"] = 0
+        encoded = json.dumps(model).encode("utf-8")
+        encoded += b" " * (-len(encoded) % 4)
+        tail = original[20 + json_size :]
+        return struct.pack("<4sII", b"glTF", 2, 20 + len(encoded) + len(tail)) + struct.pack("<I4s", len(encoded), b"JSON") + encoded + tail
+
+    def test_unused_shared_child_hierarchy_is_rejected(self) -> None:
+        nodes = [{"mesh": 0}, {"children": [2, 3]}, {"children": [4]}, {"children": [4]}, {}]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "unused-diamond.glb"
+            path.write_bytes(self._glb_with_nodes(nodes))
+            with self.assertRaises(InputError) as ctx:
+                parse_asset(path)
+            self.assertEqual(ctx.exception.code, "E_INPUT_INVALID")
+
+    def test_scene_roots_are_validated_in_every_scene(self) -> None:
+        nodes = [{"children": [1]}, {"mesh": 0}]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "bad-scene-roots.glb"
+            for bad_roots in ([True], [-1], [2], [1], [0, 0]):
+                with self.subTest(roots=bad_roots):
+                    path.write_bytes(self._glb_with_nodes(nodes, [{"nodes": [0]}, {"nodes": bad_roots}]))
+                    with self.assertRaises(InputError) as ctx:
+                        parse_asset(path)
+                    self.assertEqual(ctx.exception.code, "E_INPUT_INVALID")
+
+    def test_invalid_unused_node_structures_are_rejected(self) -> None:
+        cases = [
+            ([{"mesh": 0}, {"children": [2, 2]}, {}], "E_INPUT_INVALID"),
+            ([{"mesh": 0}, {"children": [1]}], "E_INPUT_INVALID"),
+            ([{"mesh": 0}, {"children": [2]}, {"children": [1]}], "E_INPUT_INVALID"),
+            ([{"mesh": 0}, {"children": [True]}], "E_INPUT_INVALID"),
+            ([{"mesh": 0}, {"children": [-1]}], "E_INPUT_INVALID"),
+            ([{"mesh": 0}, {"children": [2]}], "E_INPUT_INVALID"),
+            ([{"mesh": 0}, {"children": [0.0]}], "E_INPUT_INVALID"),
+            ([{"mesh": 0}, {"children": "0"}], "E_SCHEMA"),
+            ([{"mesh": 0}, []], "E_SCHEMA"),
+            ([{"mesh": 0}, {"mesh": 1}], "E_INPUT_INVALID"),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "unused-invalid.glb"
+            for nodes, code in cases:
+                with self.subTest(nodes=nodes):
+                    path.write_bytes(self._glb_with_nodes(nodes))
+                    with self.assertRaises(InputError) as ctx:
+                        parse_asset(path)
+                    self.assertEqual(ctx.exception.code, code)
+
+    def test_node_cycles_are_rejected_without_meshes(self) -> None:
+        model = {"asset": {"version": "2.0"}, "nodes": [{"children": [1]}, {"children": [0]}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "no-mesh-cycle.gltf"
+            path.write_text(json.dumps(model), encoding="utf-8")
+            with self.assertRaises(InputError) as ctx:
+                parse_asset(path)
+            self.assertEqual(ctx.exception.code, "E_INPUT_INVALID")
+
+    def test_root_reused_across_scenes_counts_only_active_scene(self) -> None:
+        nodes = [{"children": [1, 2]}, {"mesh": 0}, {"mesh": 0}]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "shared-scene-root.glb"
+            path.write_bytes(self._glb_with_nodes(nodes, [{"nodes": [0]}, {"nodes": [0]}]))
+            parsed = parse_asset(path)
+            self.assertEqual(parsed.triangle_count, 2)
+            self.assertEqual(parsed.draw_call_estimate, 2)
+
+    def test_deep_unused_tree_is_validated_without_recursive_expansion(self) -> None:
+        nodes = [{"mesh": 0}] + [{"children": [idx + 1]} for idx in range(1, 4999)] + [{}]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "deep-unused-tree.glb"
+            path.write_bytes(self._glb_with_nodes(nodes))
+            parsed = parse_asset(path)
+            self.assertEqual(parsed.triangle_count, 1)
+            self.assertEqual(parsed.draw_call_estimate, 1)
+
+    def test_unused_dag_cli_returns_invalid_within_deadline(self) -> None:
+        nodes = [{"mesh": 0}] + [{"children": [idx + 1, idx + 2]} for idx in range(1, 33)] + [{"children": [34]}, {}]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "unused-dag.glb"
+            path.write_bytes(self._glb_with_nodes(nodes))
+            result = subprocess.run(
+                [sys.executable, "-B", "-m", "polybudget", "check", str(path)],
+                cwd=REPO_ROOT,
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertEqual(json.loads(result.stderr)["error"]["code"], "E_INPUT_INVALID")
+
     def test_valid_glb_extracts_geometry_skins_morphs_and_extensions(self) -> None:
         glb = build_synthetic_glb(
             triangle_count=240,

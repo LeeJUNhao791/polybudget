@@ -262,42 +262,56 @@ def _count_primitive_triangles(mode: int, count: int) -> int:
 
 
 def _collect_scene_mesh_instances(model: dict[str, Any], label: str) -> list[int]:
-    """Return list of mesh indices referenced in the active scene (detecting cycles)."""
+    """Validate the node forest and return mesh indices in the active scene."""
     nodes = _require_list(model, "nodes", label)
     meshes = _require_list(model, "meshes", label)
     scenes = _require_list(model, "scenes", label)
 
-    if not nodes or not meshes:
-        return []
-
-    # Validate node hierarchy & detect cycles via DFS
-    visiting: set[int] = set()
-    visited: set[int] = set()
-
-    def walk(node_idx: int, out_meshes: list[int]) -> None:
-        if node_idx in visiting:
-            raise InputError("E_INPUT_INVALID", f"Cycle detected in glTF node hierarchy at node {node_idx}.", label)
+    # glTF requires disjoint strict trees, including nodes unused by any scene.
+    parents: list[int | None] = [None] * len(nodes)
+    for node_idx in range(len(nodes)):
         node = _require_dict_entry(nodes, node_idx, "node", label)
-        visiting.add(node_idx)
         if "mesh" in node:
             mesh_idx = node["mesh"]
             if type(mesh_idx) is not int or not 0 <= mesh_idx < len(meshes):
                 raise InputError("E_INPUT_INVALID", f"node[{node_idx}] references invalid mesh {mesh_idx!r}.", label)
-            out_meshes.append(mesh_idx)
         children = node.get("children", [])
         if not isinstance(children, list):
             raise InputError("E_SCHEMA", f"node[{node_idx}].children must be an array.", label)
         for child_idx in children:
             if type(child_idx) is not int or not 0 <= child_idx < len(nodes):
                 raise InputError("E_INPUT_INVALID", f"node[{node_idx}] invalid child {child_idx!r}.", label)
-            walk(child_idx, out_meshes)
-        visiting.remove(node_idx)
-        visited.add(node_idx)
+            if parents[child_idx] is not None:
+                raise InputError("E_INPUT_INVALID", f"node[{child_idx}] is referenced more than once as a child.", label)
+            parents[child_idx] = node_idx
 
-    # First check all nodes for cycles
-    for idx in range(len(nodes)):
-        if idx not in visited:
-            walk(idx, [])
+    pending = [idx for idx, parent in enumerate(parents) if parent is None]
+    validated_count = 0
+    while pending:
+        node_idx = pending.pop()
+        validated_count += 1
+        pending.extend(nodes[node_idx].get("children", []))
+    if validated_count != len(nodes):
+        raise InputError("E_INPUT_INVALID", "Cycle detected in glTF node hierarchy.", label)
+
+    for scene_idx in range(len(scenes)):
+        scene = _require_dict_entry(scenes, scene_idx, "scene", label)
+        roots = scene.get("nodes", [])
+        if not isinstance(roots, list):
+            raise InputError("E_SCHEMA", f"scene[{scene_idx}].nodes must be an array.", label)
+        seen_roots: set[int] = set()
+        for root_idx in roots:
+            _require_dict_entry(nodes, root_idx, "node", label)
+            if parents[root_idx] is not None or root_idx in seen_roots:
+                raise InputError("E_INPUT_INVALID", f"scene[{scene_idx}] references a non-root or repeated node {root_idx}.", label)
+            seen_roots.add(root_idx)
+
+    def walk(node_idx: int, out_meshes: list[int]) -> None:
+        node = nodes[node_idx]
+        if "mesh" in node:
+            out_meshes.append(node["mesh"])
+        for child_idx in node.get("children", []):
+            walk(child_idx, out_meshes)
 
     instanced_meshes: list[int] = []
     if scenes:
