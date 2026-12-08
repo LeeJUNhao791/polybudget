@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.0-preview.2 — 2026-12-08
+
+- Validate every node as a disjoint strict forest before expanding the active scene, including unused nodes and assets without meshes. Reject cycles, repeated children, multiple parents, invalid child/mesh references, and invalid or repeated roots in every scene.
+- Bound validation of unused hierarchies without recursive expansion: unused exponential DAGs are rejected promptly, while a deep valid unused tree and a root reused across separate scenes remain supported. Active-scene expansion and resource counting keep their existing scope.
+- Add regression coverage for those invalid structures and valid boundaries, including a five-second CLI deadline for the unused-DAG case.
+- Embed the existing 15-second terminal demo GIF in the English and Chinese READMEs.
+
 ## v0.1.0-preview.1 — 2026-12-03
 
 Initial source preview of **PolyBudget**, a zero-GPU, zero-dependency Python 3.11+ standard-library CI auditor for `.glb` and `.gltf` 3D assets.
