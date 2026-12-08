@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.1.0-preview.2 — Unreleased
+## v0.1.0-preview.2 — 2026-12-08
 
 - Validate every node as a disjoint strict forest before expanding the active scene, including unused nodes and assets without meshes. Reject cycles, repeated children, multiple parents, invalid child/mesh references, and invalid or repeated roots in every scene.
 - Bound validation of unused hierarchies without recursive expansion: unused exponential DAGs are rejected promptly, while a deep valid unused tree and a root reused across separate scenes remain supported. Active-scene expansion and resource counting keep their existing scope.
