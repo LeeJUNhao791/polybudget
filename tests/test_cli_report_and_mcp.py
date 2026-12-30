@@ -37,6 +37,20 @@ def _run_cli(*args: str) -> subprocess.CompletedProcess[str]:
 
 
 class CliReportAndMcpTests(unittest.TestCase):
+    def test_version_flag_and_report_tool_version(self) -> None:
+        ver_proc = _run_cli("--version")
+        self.assertEqual(ver_proc.returncode, 0, ver_proc.stderr)
+        self.assertEqual(ver_proc.stdout.strip(), "polybudget 0.1.0")
+
+        clean_bytes = build_synthetic_glb(triangle_count=100)
+        with tempfile.TemporaryDirectory() as tmp:
+            asset = Path(tmp) / "chair.glb"
+            asset.write_bytes(clean_bytes)
+            check_proc = _run_cli("check", str(asset))
+            self.assertEqual(check_proc.returncode, 0, check_proc.stderr)
+            payload = json.loads(check_proc.stdout)
+            self.assertEqual(payload["tool_version"], "0.1.0")
+
     def test_deterministic_out_bundle_svg_and_no_host_path_leaks(self) -> None:
         clean_bytes = build_synthetic_glb(
             triangle_count=1_200,

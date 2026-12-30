@@ -3,10 +3,12 @@
 [English](README.md) · [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/LeeJUNhao791/polybudget/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/LeeJUNhao791/polybudget/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/LeeJUNhao791/polybudget?include_prereleases)](https://github.com/LeeJUNhao791/polybudget/releases)
+[![Release](https://img.shields.io/github/v/release/LeeJUNhao791/polybudget)](https://github.com/LeeJUNhao791/polybudget/releases/latest)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 **Lighthouse for `.glb` 3D assets in CI**: catch draw-call explosions, 300 MB+ decoded texture VRAM bombs, and missing KTX2/Draco compression with **zero GPU** and **zero third-party dependencies**.
+
+> Stable release [**v0.1.0**](https://github.com/LeeJUNhao791/polybudget/releases/tag/v0.1.0): zero-packaging Python 3.11+ stdlib layout (`python -B -m polybudget --version` prints `polybudget 0.1.0`).
 
 ![PolyBudget 15-second terminal demo auditing clean-chair.glb vs vram-bomb-chair.glb](docs/assets/polybudget-demo.gif)
 
@@ -81,7 +83,7 @@ Gate 3D assets directly in pull requests using the composite GitHub Action:
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: LeeJUNhao791/polybudget@v0.1.0-preview.1
+- uses: LeeJUNhao791/polybudget@v0.1.0
   with:
     target_asset: examples/clean-chair.glb
     preset: mobile-web

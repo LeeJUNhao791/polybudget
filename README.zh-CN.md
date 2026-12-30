@@ -3,10 +3,12 @@
 [English](README.md) · [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/LeeJUNhao791/polybudget/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/LeeJUNhao791/polybudget/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/LeeJUNhao791/polybudget?include_prereleases)](https://github.com/LeeJUNhao791/polybudget/releases)
+[![Release](https://img.shields.io/github/v/release/LeeJUNhao791/polybudget)](https://github.com/LeeJUNhao791/polybudget/releases/latest)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 **CI 流水线里的 `.glb` 3D 资产 Lighthouse**：**零 GPU、零第三方依赖**，静态拦截 Draw Call 爆炸、300 MB+ 解码纹理显存炸弹，以及缺失 KTX2 / Draco 压缩的问题资产。
+
+> 稳定版 [**v0.1.0**](https://github.com/LeeJUNhao791/polybudget/releases/tag/v0.1.0)：零打包 Python 3.11+ 纯标准库布局（`python -B -m polybudget --version` 输出 `polybudget 0.1.0`）。
 
 ![PolyBudget 15 秒终端实机演示（clean-chair.glb 与 vram-bomb-chair.glb 审计对比）](docs/assets/polybudget-demo.gif)
 
@@ -81,7 +83,7 @@ python -B -m polybudget check <asset.glb|asset.gltf>
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: LeeJUNhao791/polybudget@v0.1.0-preview.1
+- uses: LeeJUNhao791/polybudget@v0.1.0
   with:
     target_asset: examples/clean-chair.glb
     preset: mobile-web

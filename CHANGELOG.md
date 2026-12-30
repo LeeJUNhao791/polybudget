@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.0 — 2026-12-30
+
+First stable SemVer release promoted from `v0.1.0-preview.2`, preserving the zero-packaging Python 3.11+ standard-library repository layout.
+
+- Promoted runtime version to stable `0.1.0` in `polybudget/__init__.py` (`python -B -m polybudget --version` prints `polybudget 0.1.0`, JSON `tool_version` emits `"0.1.0"`).
+- Updated `README.md` and `README.zh-CN.md` release badges (`/releases/latest`), stable `v0.1.0` notes, and composite GitHub Action snippet (`LeeJUNhao791/polybudget@v0.1.0`) with exact 116/116 bilingual line parity.
+- Added end-to-end CLI `--version` and JSON `tool_version` assertions in `tests/test_cli_report_and_mcp.py`.
+
 ## v0.1.0-preview.2 — 2026-12-08
 
 - Validate every node as a disjoint strict forest before expanding the active scene, including unused nodes and assets without meshes. Reject cycles, repeated children, multiple parents, invalid child/mesh references, and invalid or repeated roots in every scene.
